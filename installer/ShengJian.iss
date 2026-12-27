@@ -1,8 +1,8 @@
 ﻿[Setup]
 AppId={{8380E21B-8B02-4D82-B72E-76A12573B791}
 AppName=声笺
-AppVersion=3.7.0
-AppVerName=声笺 3.7.0
+AppVersion=3.7.1
+AppVerName=声笺 3.7.1
 AppPublisher=pockays
 AppPublisherURL=https://github.com/pockays/ShengJian
 DefaultDirName={localappdata}\Programs\ShengJianApp
@@ -16,13 +16,13 @@ DisableProgramGroupPage=yes
 DisableDirPage=no
 WizardStyle=modern
 OutputDir=..\release
-OutputBaseFilename=ShengJian-3.7.0-Windows-x64-Setup
+OutputBaseFilename=ShengJian-3.7.1-Windows-x64-Setup
 SetupIconFile=..\work\app.ico
 Compression=lzma2/normal
 SolidCompression=yes
 CloseApplications=no
 RestartApplications=no
-VersionInfoVersion=3.7.0.0
+VersionInfoVersion=3.7.1.0
 
 [Messages]
 SetupWindowTitle=安装 %1
@@ -38,7 +38,7 @@ ButtonOK=确定
 WizardSelectDir=选择安装位置
 SelectDirDesc=将 [name] 安装在哪里？
 SelectDirLabel3=安装程序将把 [name] 安装到以下文件夹。
-SelectDirBrowseLabel=点击“下一步”继续。首次语音转写还需联网下载约 4.2 GB 的模型及运行库。
+SelectDirBrowseLabel=点击“下一步”继续。语音模型、运行库和 QQ 组件保存在所选目录的 components 文件夹中。请使用本人可写的专用目录，CPU 版建议预留 8 GB，显卡版 16 GB。
 DiskSpaceGBLabel=程序本体至少需要 [gb] GB 可用空间。
 DiskSpaceMBLabel=程序本体至少需要 [mb] MB 可用空间。
 WizardSelectTasks=选择快捷方式
@@ -64,7 +64,7 @@ UninstalledAll=%1 已卸载。
 Name: "desktopicon"; Description: "创建桌面快捷方式"
 
 [Files]
-Source: "..\dist\ShengJian\*"; DestDir: "{app}"; Excludes: "\asr_runtime\Lib\site-packages\bin\*,*.pyc,*.pyo,__pycache__\*,asr-root.txt"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\dist\ShengJian\*"; DestDir: "{app}"; Excludes: "\components\*,\asr_runtime\Lib\site-packages\bin\*,*.pyc,*.pyo,__pycache__\*,asr-root.txt"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\声笺"; Filename: "{app}\ShengJian.exe"; WorkingDir: "{app}"

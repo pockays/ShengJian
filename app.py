@@ -244,10 +244,12 @@ class Task(QThread):
 class Main(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("声笺  ·  QQ 语音日记  3.7.0")
+        self.setWindowTitle("声笺  ·  QQ 语音日记  3.7.1")
         self.resize(1030, 795)
         self.setMinimumSize(860, 650)
         self.job = None
+        self.download_cancel = None
+        self.exit_after_cancel = False
         self.stream = None
         self.sent = 0
         self.history = History()
@@ -347,7 +349,9 @@ class Main(QMainWindow):
         self.status.setWordWrap(True)
         self.timing = button("发送时间", "flat", self.show_timing)
         self.timing.hide()
-        row(body, (self.status, 1), self.timing)
+        self.cancel_btn = button("取消下载", "flat", self.cancel_download)
+        self.cancel_btn.hide()
+        row(body, (self.status, 1), self.cancel_btn, self.timing)
         self.freeze = [
             self.imp,
             self.undo,
@@ -481,6 +485,39 @@ class Main(QMainWindow):
         self.job.finished.connect(finish)
         self.job.start()
 
+    def cancel_download(self):
+        if self.download_cancel is not None:
+            self.download_cancel.set()
+            self.cancel_btn.setEnabled(False)
+            self.info("正在停止下载，已下载的分块会保留。")
+
+    def install_components(self, fn, done):
+        cancel = self.download_cancel = threading.Event()
+        self.cancel_btn.setEnabled(True)
+        self.cancel_btn.show()
+
+        def work(report):
+            try:
+                components.DATA.mkdir(parents=True, exist_ok=True)
+                fn(report, cancel)
+            except PermissionError:
+                raise RuntimeError(
+                    f"无法写入 {components.DATA}。请把声笺安装到自己有写入权限的目录。"
+                ) from None
+
+        def finish(task):
+            self.cancel_btn.hide()
+            self.download_cancel = None
+            if cancel.is_set():
+                self.info("下载已停止，下次准备组件时可继续。")
+                if self.exit_after_cancel:
+                    self.exit_after_cancel = False
+                    self.close()
+            else:
+                done(task)
+
+        self.launch(work, finish, lambda text: None if cancel.is_set() else self.info(text))
+
     def ensure_asr(self, resume):
         if components.asr_ready():
             return True
@@ -492,7 +529,8 @@ class Main(QMainWindow):
         f.setSpacing(14)
         f.addWidget(label("Qwen3-ASR-1.7B", "h2"))
         note = label(
-            "首次使用需从 Hugging Face 下载约 4.1 GB 的模型，并从 PyTorch 官网下载运行库。下载完成后可离线转写。音频留在本机。",
+            "首次使用需从 Hugging Face 下载约 4.1 GB 的模型，并从 PyTorch 官网下载运行库。下载完成后可离线转写。音频留在本机。"
+            f"\n\n保存位置  {components.DATA}",
             "muted",
         )
         note.setWordWrap(True)
@@ -516,8 +554,8 @@ class Main(QMainWindow):
                 if resume:
                     self.load_file()
 
-            self.launch(
-                lambda report: components.install_asr(accelerated, report), done
+            self.install_components(
+                lambda report, cancel: components.install_asr(accelerated, report, cancel), done
             )
         return False
 
@@ -754,7 +792,8 @@ class Main(QMainWindow):
         f.setSpacing(14)
         f.addWidget(label("连接已登录的电脑 QQ", "h2"))
         note = label(
-            "仅限个人非商业使用。将从官方发布页下载 Node.js 和 NeroNet 2.3.3。NeroNet 是非腾讯组件，可接触好友及消息，会在本机缓存记录，可能导致账号受限。仅在电脑 QQ 登录自己的一个账号后继续。",
+            "仅限个人非商业使用。将从官方发布页下载 Node.js 和 NeroNet 2.3.3。NeroNet 是非腾讯组件，可接触好友及消息，会在本机缓存记录，可能导致账号受限。仅在电脑 QQ 登录自己的一个账号后继续。"
+            f"\n\n保存位置  {components.DATA}",
             "muted",
         )
         note.setWordWrap(True)
@@ -797,8 +836,8 @@ class Main(QMainWindow):
                 return self.warn(task.error)
             self.login_qq()
 
-        self.launch(
-            lambda report: components.install_qq(uid, POLICY, API, report), done
+        self.install_components(
+            lambda report, cancel: components.install_qq(uid, POLICY, API, report, cancel), done
         )
 
     def login_qq(self):
@@ -1058,6 +1097,11 @@ class Main(QMainWindow):
             )
 
     def closeEvent(self, e):
+        if self.download_cancel is not None:
+            e.ignore()
+            self.exit_after_cancel = True
+            self.cancel_download()
+            return
         if self.job or self.stream:
             e.ignore()
             self.info("请先停止录音或发送，并等待当前处理结束。")

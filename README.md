@@ -7,7 +7,7 @@
 ## 第一次使用
 
 1. 在 Releases 的 Assets 中选择以 `Setup.exe` 结尾的安装程序。GitHub 自动生成的 Source code 压缩包供开发使用。安装包未签名，请核对发布页 SHA-256。安装在当前用户目录下，无需管理员权限。
-2. 首次点「开始录音」或「导入音频」，按提示准备 **Qwen3-ASR-1.7B-hf**。默认 CPU 版从 Hugging Face 和 PyTorch 下载约 4.2 GB。可在第一次下载时选择 NVIDIA 显卡版（CUDA 12.8），需要更多下载量和磁盘空间。系统盘请预留 CPU 版 8 GB、显卡版 16 GB。下载中断后重新操作即可继续。准备完成后可离线转写。
+2. 首次点「开始录音」或「导入音频」，按提示准备 **Qwen3-ASR-1.7B-hf**。默认 CPU 版从 Hugging Face 和 PyTorch 下载约 4.2 GB。可在第一次下载时选择 NVIDIA 显卡版（CUDA 12.8），需要更多下载量和磁盘空间。请在安装盘预留 CPU 版 8 GB、显卡版 16 GB。可以点击「取消下载」或关闭窗口停止下载，已下载的分块会保留，下次操作可继续。准备完成后可离线转写。
 3. 录音后点「停止并识别」。按回车拆开一条消息，删除换行合并相邻消息。重复的行分别保留，单条最多 500 字。草稿不自动存盘，退出前请按需「导出文本」。
 4. 只想在本地记日记，可以不安装 QQ 组件。文本编辑、分句和导出也不依赖语音模型。
 
@@ -26,7 +26,7 @@
 - 录音和转写在本机处理，模型下载不上传录音。发送后消息会经过 QQ。号码组合保存在当前用户的声笺设置中。
 - NeroNet 是第三方非官方组件，可能接触账号、好友列表和聊天内容，存在账号受限及版本不兼容风险。仅限本人账号和非商业使用。安装程序未内置 NeroNet，不提供机器人自动回复。请先阅读 [NeroNet 许可](https://github.com/RinkaSK/NeroNet/blob/v2.3.3/LICENSE.zh-CN.md)、[风险说明](https://github.com/RinkaSK/NeroNet/blob/v2.3.3/EULA.md) 和 [隐私说明](https://github.com/RinkaSK/NeroNet/blob/v2.3.3/PRIVACY.md)。
 - 私聊接口仅监听 127.0.0.1 的 23866 端口。管理页为 http://127.0.0.1:5099/ ，健康检查使用 5100 端口。请勿开放公网访问或共享令牌。首次打开管理页请按 NeroNet 提示修改初始密码。断开连接会停止声笺启动的后台，独立启动的后台请单独停止。
-- 卸载保留已下载的模型、运行库、提交记录与账号数据。模型和运行库在 `%LOCALAPPDATA%\ShengJian\components`，NeroNet 在 `%LOCALAPPDATA%\Programs\ShengJian\NeroNet-2.3.3`。其 data 子目录可能包含聊天缓存、密码及令牌，请勿上传、分享或随意覆盖。
+- 卸载保留已下载的模型、运行库、提交记录与账号数据。从 3.7.1 起，模型、下载临时文件、PyTorch、Node.js 和 NeroNet 都保存在安装目录下的 `components` 中。请使用自己独占且可写的安装目录。升级旧版本前请退出声笺，之前的模型和运行库可以从 `%LOCALAPPDATA%\ShengJian\components` 复制到新目录，已有同名文件时请先核对。旧版 QQ 后台位于 `%LOCALAPPDATA%\Programs\ShengJian\NeroNet-2.3.3`，需要时请先退出后台再将整个 NeroNet-2.3.3 目录迁入 components。NeroNet 的 data 子目录可能包含聊天缓存、密码及令牌，请勿上传、分享或随意覆盖。
 
 ## 从源码构建
 

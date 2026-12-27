@@ -7,14 +7,14 @@ import struct
 import subprocess
 import threading
 
-from components import MODEL, PORTABLE, TORCH
+from components import MODEL, TORCH
 
 WEIGHTS_SIZE = 4076193080
 
 
 def installation(root):
     model = MODEL
-    runtime = (PORTABLE or root) / "asr_runtime"
+    runtime = root / "asr_runtime"
     for filename in (
         "config.json",
         "processor_config.json",

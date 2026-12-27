@@ -2,7 +2,7 @@
 
 import hashlib
 import json
-import os
+from http.client import HTTPException
 import secrets
 import tempfile
 import time
@@ -12,20 +12,12 @@ from pathlib import Path
 
 from diary import ROOT
 
-DATA = Path(os.environ["LOCALAPPDATA"]) / "ShengJian" / "components"
+DATA = ROOT / "components"
 MODEL_NAME = "Qwen3-ASR-1.7B-hf"
-# Existing portable installations can reuse their own ASR directory.
-POINTER = ROOT / "asr-root.txt"
-PORTABLE = Path(POINTER.read_text("utf-8-sig").strip()) if POINTER.is_file() else None
-MODEL = (PORTABLE or DATA) / "models" / MODEL_NAME
-TORCH = (
-    PORTABLE / "asr_runtime/Lib/site-packages" if PORTABLE else DATA / "pytorch-2.9.1"
-)
+MODEL = DATA / "models" / MODEL_NAME
+TORCH = DATA / "pytorch-2.9.1"
 NODE = DATA / "node-v24.15.0-win-x64/node.exe"
-SERVICE = (
-    Path(os.environ["LOCALAPPDATA"])
-    / "Programs/ShengJian/NeroNet-2.3.3/NeroNet-2.3.3-win-x64"
-)
+SERVICE = DATA / "NeroNet-2.3.3/NeroNet-2.3.3-win-x64"
 REVISION = "bcd2b5b7f32b480ab5790554cfa8347f246a14f3"
 MODEL_URL = f"https://huggingface.co/Qwen/{MODEL_NAME}/resolve/{REVISION}/"
 OFFICIAL = {
@@ -48,26 +40,42 @@ OFFICIAL = {
 }
 
 
-def check_file(path, expected):
+class Cancelled(Exception):
+    pass
+
+
+def checkpoint(cancel):
+    if cancel is not None and cancel.is_set():
+        raise Cancelled("已取消下载")
+
+
+def check_file(path, expected, cancel=None):
     if not path.is_file():
         return False
     with path.open("rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest() == expected
+        digest = hashlib.sha256()
+        while block := f.read(4 * 1024 * 1024):
+            checkpoint(cancel)
+            digest.update(block)
+        return digest.hexdigest() == expected
 
 
-def download(dest, url, checksum, report):
+def download(dest, url, checksum, report, cancel=None):
+    checkpoint(cancel)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    if check_file(dest, checksum):
+    if check_file(dest, checksum, cancel):
         return
     part = dest.with_suffix(dest.suffix + ".part")
     for attempt in range(3):
+        checkpoint(cancel)
         offset = part.stat().st_size if part.exists() else 0
         report(f"准备下载 {dest.name}…")
         req = urllib.request.Request(
             url, headers={"Range": f"bytes={offset}-"} if offset else {}
         )
         try:
-            with urllib.request.urlopen(req, timeout=60) as response:
+            with urllib.request.urlopen(req, timeout=12) as response:
+                checkpoint(cancel)
                 if not response.url.startswith("https://"):
                     raise RuntimeError("下载地址未使用 HTTPS。")
                 if response.status == 200:
@@ -79,8 +87,9 @@ def download(dest, url, checksum, report):
                 total = offset + int(response.headers.get("Content-Length") or "0")
                 last = 0
                 with part.open("ab" if offset else "wb") as out:
-                    while block := response.read(1024 * 1024):
+                    while block := response.read1(1024 * 1024):
                         out.write(block)
+                        checkpoint(cancel)
                         if time.monotonic() - last > 0.3:
                             last = time.monotonic()
                             report(
@@ -93,35 +102,43 @@ def download(dest, url, checksum, report):
                             )
                     if total > offset and total != out.tell():
                         raise OSError("下载不完整")
-        except OSError as exc:
+        except (OSError, HTTPException) as exc:
+            checkpoint(cancel)
             if getattr(exc, "code", None) == 416:
                 part.unlink(missing_ok=True)
             if attempt == 2:
                 raise RuntimeError(
                     f"{dest.name} 下载失败，请检查网络并重试。已下载的分块会保留。"
                 ) from None
-            time.sleep(1 + attempt)
+            if cancel is None:
+                time.sleep(1 + attempt)
+            else:
+                cancel.wait(1 + attempt)
             continue
         report("校验文件   ·   " + dest.name)
-        if not check_file(part, checksum):
+        if not check_file(part, checksum, cancel):
             part.unlink(missing_ok=True)
             raise RuntimeError(f"{dest.name} 校验失败，未安装。请重新下载。")
         part.replace(dest)
         return
 
 
-def unpack(key, target, marker, report):
+def unpack(key, target, marker, report, cancel=None):
+    checkpoint(cancel)
     if (target / marker).is_file():
         return
     if target.exists():
         raise RuntimeError(f"组件目录不完整，为保护已有数据未覆盖。请检查 {target}")
     source = DATA / "downloads" / key
-    download(source, *OFFICIAL[key], report)
+    download(source, *OFFICIAL[key], report, cancel)
     target.parent.mkdir(parents=True, exist_ok=True)
     report(f"正在解压 {target.name}…")
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
         with zipfile.ZipFile(source) as z:
-            z.extractall(tmp)
+            for entry in z.infolist():
+                checkpoint(cancel)
+                z.extract(entry, tmp)
+        checkpoint(cancel)
         stage = Path(tmp) if key.endswith(".whl") else Path(tmp) / target.name
         if not (stage / marker).is_file():
             raise RuntimeError(f"{key} 缺少必要文件。")
@@ -149,22 +166,23 @@ def asr_ready():
     )
 
 
-def install_asr(gpu, report):
-    unpack("cu128.whl" if gpu else "cpu.whl", TORCH, "torch/__init__.py", report)
+def install_asr(gpu, report, cancel=None):
+    unpack("cu128.whl" if gpu else "cpu.whl", TORCH, "torch/__init__.py", report, cancel)
     manifest = json.loads((ROOT / "model-sha256.json").read_text("utf-8-sig"))
     for filename, digest in manifest.items():
-        download(MODEL / filename, MODEL_URL + filename, digest, report)
+        download(MODEL / filename, MODEL_URL + filename, digest, report, cancel)
     if not asr_ready():
         raise RuntimeError("本地模型不完整，请重新准备语音组件。")
 
 
-def install_qq(uid, policy, port, report):
+def install_qq(uid, policy, port, report, cancel=None):
     import re
 
     if not re.fullmatch("[1-9][0-9]{4,11}", uid):
         raise ValueError("请填写你自己的发信 QQ 号。")
-    unpack("node.zip", NODE.parent, "node.exe", report)
-    unpack("nero.zip", SERVICE, "app/index.mjs", report)
+    unpack("node.zip", NODE.parent, "node.exe", report, cancel)
+    unpack("nero.zip", SERVICE, "app/index.mjs", report, cancel)
+    checkpoint(cancel)
     config = SERVICE / "data/config"
     config.mkdir(parents=True, exist_ok=True)
     path = config / f"onebot_{uid}.json"
